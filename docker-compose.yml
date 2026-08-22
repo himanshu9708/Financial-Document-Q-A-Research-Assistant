@@ -1,0 +1,31 @@
+# Runs both front doors onto the same pipeline (Streamlit + FastAPI)
+# from the one image built by the Dockerfile, sharing the indexed
+# knowledge base via bind-mounted volumes so nothing needs reindexing
+# when a container restarts.
+#
+# Usage:
+#   docker compose up --build
+#   Streamlit: http://localhost:8501
+#   FastAPI:   http://localhost:8000/docs
+
+services:
+  streamlit:
+    build: .
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./chroma_db:/app/chroma_db
+
+  api:
+    build: .
+    command: ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./chroma_db:/app/chroma_db

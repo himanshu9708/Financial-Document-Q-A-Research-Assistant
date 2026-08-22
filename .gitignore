@@ -1,0 +1,51 @@
+# --- Environment & secrets ---
+.env
+*.env
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.Python
+build/
+dist/
+
+# --- Conda / venv ---
+.venv/
+venv/
+env/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- Vector DB / local data stores ---
+chroma_db/
+*.sqlite3
+*.index
+
+# --- FlashRank downloaded model weights (Phase 4) ---
+flashrank_cache/
+
+# --- Raw / processed data (financial reports are large; do not commit) ---
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/*.md
+data/processed/*
+!data/processed/.gitkeep
+!data/processed/*.md
+
+# Keep evaluation dataset metadata but not large downloaded caches
+data/evaluation/*.cache
+
+# --- OS / editor junk ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# --- Logs ---
+*.log
+logs/

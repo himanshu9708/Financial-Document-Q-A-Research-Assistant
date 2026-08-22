@@ -1,0 +1,35 @@
+# Runs the test suite on every push/PR. Tests that need a real Groq
+# call (see e.g. tests/test_phase5_rag.py's *_with_real_groq tests)
+# are already skip-marked when GROQ_API_KEY isn't set (@pytest.mark.
+# skipif), so this workflow works with or without that secret
+# configured -- add it under Settings -> Secrets -> Actions if you
+# want the full suite, including real-LLM integration tests, to run.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip check
+
+      - name: Run tests
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: pytest tests/ -v
