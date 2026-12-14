@@ -4,8 +4,8 @@
 .block-container{max-width:1750px;padding:3.65rem 1.6vw 1.5rem}
 [data-testid=stSidebar]{background:var(--panel);border-right:1px solid var(--edge)}
 [data-testid=stSidebar] [data-testid=stSidebarUserContent]{padding:1rem 1.05rem}
-[data-testid=stVerticalBlock]{gap:.68rem}
-[data-testid=stHorizontalBlock]{gap:.56rem}
+[data-testid=stVerticalBlock]{gap:.9rem}
+[data-testid=stHorizontalBlock]{gap:.8rem}
 [data-testid=stVerticalBlockBorderWrapper][style*="border:"]{background:var(--panel);border-color:var(--edge)!important;border-radius:12px!important;padding:14px!important}
 [data-testid=stSidebar] [data-testid=stVerticalBlockBorderWrapper][style*="border:"]{background:var(--card);padding:11px!important}
 .stApp h3{color:var(--ink);font-size:1.16rem;letter-spacing:-.022em;padding:.55rem 0 .75rem}
@@ -18,7 +18,7 @@ hr{border-color:var(--edge);margin:.5rem 0 .8rem}
 .subtitle{margin:0 0 1.05rem 1.8rem}
 .session,.question{padding:12px 14px;border-radius:9px;border:1px solid var(--edge);background:linear-gradient(120deg,var(--card),var(--panel))}
 .session b,.docs b{color:var(--ink)}
-.eyebrow{margin-top:6px;color:var(--muted);font-weight:650;font-size:.69rem;text-transform:uppercase;letter-spacing:.09em}
+.eyebrow{padding:.55rem 0 .75rem;line-height:1.5;color:var(--muted);font-weight:650;font-size:.69rem;text-transform:uppercase;letter-spacing:.09em}
 .pill,.meta span{color:var(--mint);background:var(--tint);border-radius:20px;padding:5px 10px;display:inline-block;font-size:.76rem}
 .pill{margin-top:4px}
 .meta span{padding:2px 8px;font-size:.71rem}
@@ -94,7 +94,7 @@ hr{border-color:var(--edge);margin:.5rem 0 .8rem}
 .session{background:#10b9810d;border-color:#10b98144}
 .session b,.eyebrow span{color:var(--mint)}
 .eyebrow span{float:right;font:12px monospace;text-transform:none;letter-spacing:0}
-.desk-title{font-size:1.1rem;font-weight:700;letter-spacing:-.03em}
+.desk-title{padding-bottom:.75rem;font-size:1.1rem;font-weight:700;letter-spacing:-.03em}
 .analysis-card,.intro{border:1px solid var(--edge);border-radius:16px;padding:1.3rem;background:radial-gradient(ellipse at top right,#10b98117,transparent 75%),var(--panel);color:var(--muted);font-size:.9rem;line-height:1.55}
 .intro .brand,.empty-page strong{color:var(--ink)}
 .intro h1{font-size:clamp(1.35rem,5vw,1.8rem);line-height:1.15}
@@ -104,3 +104,13 @@ hr{border-color:var(--edge);margin:.5rem 0 .8rem}
 .stApp button[kind=primary] p{color:#05271e!important;font-weight:700}
 .stApp [data-testid=stFileUploaderDropzone]{background:var(--card);border:1px dashed #52657c;border-radius:12px}
 @media(max-width:760px){.intro{padding:1rem;margin-bottom:0}.intro-tag{margin-bottom:.9rem}.analysis-card{padding:1rem}.block-container:has(.mobile-head) button{min-height:44px}}
+
+.analysis-card,.session{margin-bottom:1rem}
+.analysis-card .pill{margin-bottom:.65rem}
+@media(min-width:950px){
+  .block-container [data-testid=stHorizontalBlock]:has(> div .analysis-card):has(.empty-page){gap:1.25rem}
+}
+@media(max-width:760px){
+  [data-testid=stVerticalBlock]{gap:.75rem}
+  .analysis-card,.session{margin-bottom:.75rem}
+}
