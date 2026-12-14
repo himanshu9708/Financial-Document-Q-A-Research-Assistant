@@ -111,3 +111,18 @@ def test_phone_navigation(monkeypatch):
         next(b for b in app.button if b.label == "Confirm deletion").click().run()
         assert not app.exception and not app.session_state["uploads"]
         assert any(b.label == "Add to session" for b in app.button)
+
+
+def test_quick_upload(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "free_demo"))
+    app = launch()
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((50, 50), "Revenue increased by ten percent.")
+        data = doc.tobytes()
+    file = Mock(size=len(data))
+    file.name = "quick.pdf"
+    file.getvalue.return_value = data
+    with patch("streamlit.file_uploader", side_effect=lambda *args, **kw: file if kw["key"] == "quick_pdf" else None):
+        next(b for b in app.button if b.label == "Upload to session").click().run()
+    assert not app.exception and len(app.session_state["uploads"]) == 1
+    assert app.chat_input and "reader" in app.session_state

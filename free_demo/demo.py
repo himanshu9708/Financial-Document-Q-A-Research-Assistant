@@ -211,12 +211,12 @@ def export_text(messages):
     return "\n".join(lines)
 
 
-def uploader():
+def uploader(quick=False):
     st.caption("Up to 3 searchable PDFs · 10 MB and 200 pages each")
-    with st.form("upload", clear_on_submit=True):
-        file = st.file_uploader("Choose PDF", type=["pdf"])
+    with st.form("quick" if quick else "upload", clear_on_submit=True):
+        file = st.file_uploader("Choose PDF", type=["pdf"], key="quick_pdf" if quick else "session_pdf")
         submit = st.form_submit_button(
-            "Add to session", type="primary", disabled=len(state.uploads) >= 3
+            "Upload to session" if quick else "Add to session", type="primary", use_container_width=True, disabled=len(state.uploads) >= 3
         )
     if submit:
         if file is None:
@@ -282,16 +282,16 @@ def documents():
     )
 
     if len(state.uploads) < 3:
-        with st.expander("＋ Add document", expanded=compact):
+        with st.expander("＋ Upload PDF", expanded=compact or not keys):
             uploader()
 
 
 keys = list(state.uploads)
-if not keys:
+if compact and not keys:
     st.markdown(
         """<div class="intro"><div class="brand"><span>◆</span> FinDesk</div>
     <div class="intro-tag">FINANCIAL DOCUMENT ASSISTANT</div>
-    <h1>Ask your reports</h1><p>Upload a PDF to ask questions, check cited pages or compare financial results.</p></div>""",
+    <h1>Analyze your financial documents</h1><p>Upload a PDF to ask questions, check cited pages or compare financial results.</p></div>""",
         unsafe_allow_html=True,
     )
     with st.container(border=True):
@@ -324,14 +324,14 @@ if compact:
 else:
     with st.sidebar:
         st.markdown(
-            '<div class="brand"><span>◆</span> FinDesk <em>Workspace</em></div><div class="subtitle">Financial Document Assistant</div>',
+            '<div class="brand"><span>◆</span> FinDesk</div><div class="subtitle">Financial Intelligence</div>',
             unsafe_allow_html=True,
         )
         st.markdown(
             '<div class="session"><b>Temporary session</b><br>Uploads clear when the session ends.</div>',
             unsafe_allow_html=True,
         )
-        st.markdown('<div class="eyebrow">My PDFs</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="eyebrow">Session PDFs <span>{len(keys)} / 3 uploaded</span></div>', unsafe_allow_html=True)
         documents()
 
 selected = [key for key in keys if state.uploads[key].get("selected", True)]
@@ -375,6 +375,7 @@ if compact:
             unsafe_allow_html=True,
         )
 else:
+    st.markdown(' <div class="desk-title">Financial Document Assistant</div>', unsafe_allow_html=True)
     status, docs, compare, full, download, theme = st.columns(
         [1.5, 1.65, 1.6, 1.4, 1.4, 1.05]
     )
@@ -429,38 +430,37 @@ if run_compare:
 
 
 def chat():
-    if not keys:
-        st.subheader("Upload a PDF to get started")
-        st.write(
-            "Choose a searchable PDF under **Add document** in the sidebar, then select **Add to session**. Upload a second report to compare them."
+    if not current:
+        st.markdown(
+            '<div class="analysis-card"><span class="pill">◆ &nbsp; '
+            + (f"{len(selected)} active PDF" + ("s" if len(selected) != 1 else "") if keys else "Awaiting PDF")
+            + '</span><h3>Analyze your financial documents</h3>'
+            + ('Ask about revenue, margins, cash flow or risks. Open a citation to check the original page.'
+               if keys else 'Add a 10-K, earnings release or financial report to start. Upload a second PDF to compare results.')
+            + '</div>', unsafe_allow_html=True,
         )
+    if not keys:
+        with st.popover("Quick Upload PDF", use_container_width=True):
+            uploader(quick=True)
+        suggestions()
         return
-    st.subheader("Explore your PDFs")
     if not compact or not current:
         suggestions()
     show_answer()
 
 
 def suggestions():
-    st.caption("Suggested analysis")
-    l, r = st.columns(2)
+    st.markdown('<div class="eyebrow">Suggested analysis prompts</div>', unsafe_allow_html=True)
     prompts = [
-        (
-            "Operating income",
-            "Compare operating income and operating margins across the selected reports.",
-        ),
-        (
-            "Capex & AI infrastructure",
-            "Analyze capital expenditure and AI infrastructure investment.",
-        ),
-        ("Risk factors", "Extract material risk factors and legal proceedings."),
-        (
-            "Free cash flow",
-            "Explain free cash flow trends, citing the underlying figures.",
-        ),
+        ("Revenue & margins", "Summarize revenue and operating margins by fiscal year."),
+        ("Key risk factors", "Extract key risk factors and legal proceedings."),
+        ("Cash flow & capex", "Analyze free cash flow and capital expenditure trends."),
+        ("Compare metrics across PDFs", "Compare revenue, operating income and margins across the selected PDFs."),
     ]
     for i, (title, q) in enumerate(prompts):
-        if [l, r][i % 2].button(title, disabled=not selected, use_container_width=True):
+        if i % 2 == 0:
+            row = st.columns(2)
+        if row[i % 2].button(title, disabled=len(selected) < (2 if i == 3 else 1), use_container_width=True):
             ask(q)
     st.divider()
 
@@ -518,6 +518,18 @@ if compact:
         preview()
     else:
         chat()
+elif not keys:
+    left, right = st.columns([1.25, 1], gap="medium")
+    with left:
+        chat()
+    with right:
+        with st.container(border=True):
+            st.markdown("**Document Viewer · Cited Pages**")
+            st.markdown(
+                '<div class="empty-page"><svg width="42" height="48" viewBox="0 0 42 48" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h19l11 11v33H6zM25 2v12h11M13 23h16M13 30h16M13 37h10"/></svg>'
+                '<strong>No document loaded</strong>Upload a PDF to read it here. Citations open the matching page.</div>',
+                unsafe_allow_html=True,
+            )
 elif "reader" not in state:
     chat()
 elif state.reader["wide"]:
