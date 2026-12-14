@@ -74,14 +74,20 @@ def quota():
     return Lock(), []
 
 
+def groq_key():
+    try:
+        value = st.secrets.get("GROQ_API_KEY")
+    except FileNotFoundError:
+        value = None
+    return str(value or os.getenv("GROQ_API_KEY") or "").strip()
+
+
 def respond(question, sources):
     if not sources:
         return "No matching pages found. Try the financial statement’s wording."
-    key = os.getenv("GROQ_API_KEY")
+    key = groq_key()
     if not key:
-        return (
-            "Search mode · Open a matching page below to inspect the original report."
-        )
+        return "Search mode · GROQ_API_KEY is missing. Set it in Streamlit Secrets and restart the app."
     lock, calls = quota()
     with lock:
         now = time.monotonic()
@@ -110,13 +116,25 @@ def respond(question, sources):
                 ],
             },
         )
+        if response.status_code in (401, 403):
+            return "Groq rejected the API key or model access. Check the app’s Groq credentials."
+        if response.status_code == 429:
+            return "Groq rate limit reached. Try again later."
+        if response.status_code != 200:
+            return f"Groq returned HTTP {response.status_code}. Check the model and service status."
         response.raise_for_status()
         answer = response.json()["choices"][0]["message"]["content"]
-        if answer:
-            return answer
-    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError):
-        pass
-    return "AI generation is unavailable. You can still read the matching pages below."
+        if isinstance(answer, str) and re.search(
+            r"[a-zA-Z0-9]", re.sub(r"\[\d+\]", "", answer)
+        ):
+            return answer.strip()
+        return "Groq returned no answer text. Try a shorter question."
+    except requests.Timeout:
+        return "Groq timed out. Try again in a minute."
+    except (KeyError, IndexError, TypeError, ValueError):
+        return "Groq returned an unexpected response."
+    except requests.RequestException:
+        return "Could not reach Groq. Try again later."
 
 
 with st.sidebar:
@@ -140,8 +158,8 @@ with st.sidebar:
         state.messages = []
         state.pop("reader", None)
     st.caption(
-        "Questions and excerpts go to Groq when AI is enabled. Avoid personal or confidential information."
-        if os.getenv("GROQ_API_KEY")
+        "AI key detected · Questions and excerpts go to Groq. Avoid confidential information."
+        if groq_key()
         else "Document search only · No AI key configured."
     )
 
