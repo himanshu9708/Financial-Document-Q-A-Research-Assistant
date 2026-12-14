@@ -1,23 +1,23 @@
-# FinDesk | Free session demo
+# FinDesk session demo
 
-The workspace opens empty and searches only PDFs added to this session. It runs BM25 search in memory. It omits ChromaDB, neural reranking, and research agents. Optional Groq generation uses at most two requests per minute per process. This is a demo safeguard, not a billing cap. Keep Groq on the free plan or omit the key entirely. Results can differ from the desktop benchmark.
+This directory contains the Streamlit application for temporary PDF uploads. It starts empty and searches checked PDFs with BM25. It does not create embeddings or write uploads to the local research index.
 
-## Session PDFs
+## Run from the repository root
 
-Open Upload PDF, choose a searchable PDF and select Add to session. My PDFs searches only the checked uploads. The app keeps up to three PDFs (10 MB, 200 pages and 800,000 extracted characters each), their text and their indexes in session memory. No OCR. Deleting an upload also clears the conversation and preview. Use Clear all session PDFs and chat before leaving a shared device. Streamlit may retain disconnected sessions briefly before cleanup. Groq processes submitted questions and selected passages separately. Avoid confidential data.
+Use a clean Python 3.11 environment.
 
-## Launch
+```bash
+python -m pip install -r free_demo/requirements.txt
+python -m streamlit run free_demo/demo.py
+```
 
-1. Extract FinDesk-demo.zip into a new GitHub repository you control. Include the hidden .streamlit/config.toml. Keep demo.py at the repository root. Do not upload your original project folder, credentials or private reports.
-2. At https://share.streamlit.io choose Create app, connect the repository and select demo.py. In Advanced settings select Python 3.11.
-3. For search and PDF viewing only, leave Secrets empty. For AI answers add GROQ_API_KEY = "your-free-key" to the Streamlit Secrets box, never the repository. Check your Groq account is on its free plan. Questions and retrieved passages are sent to Groq only when enabled.
-4. Deploy. Upload a test PDF, ask a question, open a citation and delete the file. Community Cloud can sleep and restart. Session history is temporary.
+For Community Cloud, use `free_demo/demo.py` on branch `main`. See the [project README](../README.md) for deployment settings and dependency troubleshooting.
 
-## Local preview
+## Try the workflow
 
-From the extracted directory use Python 3.11 in a clean virtual environment.
+1. Choose a searchable PDF and select **Add to session**. Each session supports three PDFs, up to 10 MB, 200 pages and 800,000 extracted characters per file. There is no OCR.
+2. Ask a question and open a citation to inspect the matching page. On phones, switch between **Chat**, **Files** and **PDF**.
+3. Select two reports to compare metrics. Without a Groq key, the app provides search results and page previews only.
+4. Delete a PDF to remove its in-memory search index and clear the chat and preview. Use **Clear session** to remove all uploads. Disconnected sessions may remain in memory briefly.
 
-    python -m pip install -r requirements.txt
-    python -m streamlit run demo.py
-
-To regenerate the archive in the original project, run python deployment/build_demo.py from the original project root.
+Set `GROQ_API_KEY` in the environment or Streamlit Secrets to enable answers. The app sends questions and selected passages to Groq and limits AI calls to two per minute per process across users. Avoid confidential data.
