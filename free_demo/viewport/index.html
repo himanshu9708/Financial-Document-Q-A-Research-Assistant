@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Layout</title></head>
+<body style="margin:0">
+<script>
+const send = (type, payload = {}) => window.parent.postMessage(
+  {isStreamlitMessage:true, type:"streamlit:" + type, ...payload}, "*"
+);
+let previous;
+function measure() {
+  // Use the app width so opening the sidebar cannot change the layout.
+  let width = window.innerWidth;
+  try { width = window.parent.innerWidth; } catch {}
+  const compact = width < 760;
+  if (window.innerWidth && compact !== previous) {
+    previous = compact;
+    send("setComponentValue", {value:compact, dataType:"json"});
+  }
+}
+window.addEventListener("message", event => {
+  if (event.source !== parent || event.data.type !== "streamlit:render") return;
+  send("setFrameHeight", {height:0});
+  measure();
+});
+window.addEventListener("resize", measure);
+send("componentReady", {apiVersion:1});
+</script></body></html>

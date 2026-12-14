@@ -8,6 +8,7 @@ from threading import Lock
 
 import requests
 import streamlit as st
+from streamlit.components.v1 import declare_component
 from rank_bm25 import BM25Okapi
 from reader import open_pdf, viewer, extract_pages, page_count
 from html import escape
@@ -21,6 +22,21 @@ st.markdown(
 state = st.session_state
 state.setdefault("messages", [])
 state.setdefault("uploads", {})
+state.setdefault("screen", "Chat")
+compact = declare_component("findesk_layout", path=str(ROOT / "viewport"))(
+    key="findesk_layout", default=False
+)
+
+
+def screen(name):
+    state.screen = name
+    if "reader" in state:
+        state.reader["wide"] = False
+
+
+def select_doc(key):
+    state.uploads[key]["selected"] = state["pick_" + key]
+    clear_chat()
 
 
 def label(key):
@@ -41,6 +57,7 @@ def add_report(name, data):
         label=Path(name).name, data=data, rows=rows, index=BM25Okapi(words)
     )
     clear_chat()
+    screen("Chat")
 
 
 def clear_chat():
@@ -56,6 +73,7 @@ def clear_uploads():
         if key.startswith("pick_"):
             state.pop(key, None)
     state.uploads.clear()
+    screen("Chat")
     clear_chat()
 
 
@@ -168,6 +186,8 @@ def respond(question, sources):
 
 
 def activate(key, page=1, text=""):
+    if compact:
+        screen("PDF")
     state.hide_pdf = False
     open_pdf(key, page, text.split(" · ") if text else ())
 
@@ -177,6 +197,7 @@ def focus(index):
     sources = state.messages[index][2]
     if sources:
         activate(*sources[0])
+    screen("Chat")
 
 
 def export_text(messages):
@@ -190,50 +211,44 @@ def export_text(messages):
     return "\n".join(lines)
 
 
-with st.sidebar:
-    st.markdown(
-        '<div class="brand"><span>◆</span> FinDesk <em>Workspace</em></div><div class="subtitle">Financial Document Assistant</div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        '<div class="session"><b>Temporary session</b><br>Uploads clear when the session ends.</div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown('<div class="eyebrow">My PDFs</div>', unsafe_allow_html=True)
-    reports_box = st.container()
-    upload_box = st.container()
-    with upload_box.expander("＋ Add document", expanded=not state.uploads):
-        st.caption("Up to 3 searchable PDFs · 10 MB and 200 pages each")
-        with st.form("upload", clear_on_submit=True):
-            file = st.file_uploader("Choose PDF", type=["pdf"])
-            submit = st.form_submit_button(
-                "Add to session", type="primary", disabled=len(state.uploads) >= 3
-            )
-        if submit:
-            if file is None:
-                st.warning("Choose a PDF first.")
-            elif file.size > 10 * 1024**2:
-                st.warning("Maximum size is 10 MB.")
+def uploader():
+    st.caption("Up to 3 searchable PDFs · 10 MB and 200 pages each")
+    with st.form("upload", clear_on_submit=True):
+        file = st.file_uploader("Choose PDF", type=["pdf"])
+        submit = st.form_submit_button(
+            "Add to session", type="primary", disabled=len(state.uploads) >= 3
+        )
+    if submit:
+        if file is None:
+            st.warning("Choose a PDF first.")
+        elif file.size > 10 * 1024**2:
+            st.warning("Maximum size is 10 MB.")
+        else:
+            try:
+                add_report(file.name, file.getvalue())
+            except ValueError as error:
+                st.warning(str(error))
+            except (RuntimeError, OSError, OverflowError):
+                st.warning("Unable to read this PDF.")
             else:
-                try:
-                    add_report(file.name, file.getvalue())
-                except ValueError as error:
-                    st.warning(str(error))
-                except (RuntimeError, OSError, OverflowError):
-                    st.warning("Unable to read this PDF.")
-                else:
-                    st.rerun()
-    with reports_box:
+                st.rerun()
+
+
+def documents():
+    with st.container():
         keys = list(state.uploads)
-        selected = []
+
         for key in keys:
             with st.container(border=True):
                 name = label(key)
                 chosen = st.checkbox(
-                    name, value=True, key="pick_" + key, on_change=clear_chat
+                    name,
+                    value=state.uploads[key].get("selected", True),
+                    key="pick_" + key,
+                    on_change=select_doc,
+                    args=(key,),
                 )
-                if chosen:
-                    selected.append(key)
+
                 count = page_count(ROOT, key)
                 st.markdown(
                     f'<div class="meta"><span>{"Active" if chosen else "Off"}</span>　{count} pages</div>',
@@ -266,50 +281,136 @@ with st.sidebar:
         "When AI is enabled, questions and excerpts go to Groq. Avoid sensitive documents."
     )
 
+    if len(state.uploads) < 3:
+        with st.expander("＋ Add document", expanded=compact):
+            uploader()
+
+
+keys = list(state.uploads)
+if not keys:
+    st.markdown(
+        """<div class="intro"><div class="brand"><span>◆</span> FinDesk</div>
+    <div class="intro-tag">FINANCIAL DOCUMENT ASSISTANT</div>
+    <h1>Ask your reports</h1><p>Upload a PDF to ask questions, check cited pages or compare financial results.</p></div>""",
+        unsafe_allow_html=True,
+    )
+    with st.container(border=True):
+        uploader()
+    st.markdown(
+        """<div class="privacy"><b>Temporary session</b><br>Files clear when your session ends. When AI is enabled, questions and matching passages go to Groq. Avoid sensitive files.</div>""",
+        unsafe_allow_html=True,
+    )
+    st.stop()
+
+if compact:
+    st.markdown(
+        '<div class="mobile-head"><b><span>◆</span> FinDesk</b><small>'
+        + str(len(keys))
+        + " / 3 PDFs</small></div>",
+        unsafe_allow_html=True,
+    )
+    for col, name in zip(st.columns(3), ["Chat", "Files", "PDF"]):
+        col.button(
+            name,
+            key="nav_" + name,
+            on_click=screen,
+            args=(name,),
+            type="primary" if state.screen == name else "secondary",
+            use_container_width=True,
+        )
+    if state.screen == "Files":
+        documents()
+        st.stop()
+else:
+    with st.sidebar:
+        st.markdown(
+            '<div class="brand"><span>◆</span> FinDesk <em>Workspace</em></div><div class="subtitle">Financial Document Assistant</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="session"><b>Temporary session</b><br>Uploads clear when the session ends.</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown('<div class="eyebrow">My PDFs</div>', unsafe_allow_html=True)
+        documents()
+
+selected = [key for key in keys if state.uploads[key].get("selected", True)]
 current = state.messages[state.get("focus", -1)] if state.messages else None
 sources = current[2] if current else []
-if "reader" not in state and not state.get("hide_pdf") and selected:
+if compact and state.screen == "PDF":
+    if "reader" not in state:
+        open_pdf((selected or keys)[0])
+elif not compact and "reader" not in state and not state.get("hide_pdf") and selected:
     if sources:
         activate(*sources[0])
     else:
         activate(selected[0])
 
-status, docs, compare, full, download, theme = st.columns(
-    [1.5, 1.65, 1.6, 1.4, 1.4, 1.05]
-)
-status.markdown(
-    '<div class="pill">● '
-    + ("Groq configured" if groq_key() else "Search only")
-    + "</div>",
-    unsafe_allow_html=True,
-)
-docs.markdown(
-    '<div class="docs">Reports<br><b>'
-    + escape(", ".join(label(k) for k in selected) or "None selected")
-    + "</b></div>",
-    unsafe_allow_html=True,
-)
-run_compare = compare.button(
-    "Compare metrics", disabled=len(selected) < 2, use_container_width=True
-)
-if full.button("View full PDF", disabled=not keys, use_container_width=True):
-    if "reader" not in state:
-        activate((selected or keys)[0])
-    state.reader["wide"] = True
-download.download_button(
-    "Export report",
-    export_text(state.messages),
-    file_name="FinDesk-report.md",
-    mime="text/markdown",
-    disabled=not current,
-    use_container_width=True,
-)
-if theme.toggle("Light"):
-    st.markdown(
-        "<style>" + (ROOT / "light.css").read_text() + "</style>",
+run_compare = False
+if compact:
+    if state.screen == "Chat":
+        st.markdown(
+            '<div class="mobile-docs">'
+            + escape(
+                " · ".join(label(k) for k in selected) or "Choose reports in Files"
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
+        with st.popover("Report tools", use_container_width=True):
+            run_compare = st.button(
+                "Compare metrics", disabled=len(selected) < 2, use_container_width=True
+            )
+            st.download_button(
+                "Export report",
+                export_text(state.messages),
+                file_name="FinDesk-report.md",
+                mime="text/markdown",
+                disabled=not current,
+            )
+            st.toggle("Light", key="light")
+    if state.get("light"):
+        st.markdown(
+            "<style>" + (ROOT / "light.css").read_text() + "</style>",
+            unsafe_allow_html=True,
+        )
+else:
+    status, docs, compare, full, download, theme = st.columns(
+        [1.5, 1.65, 1.6, 1.4, 1.4, 1.05]
+    )
+    status.markdown(
+        '<div class="pill">● '
+        + ("Groq configured" if groq_key() else "Search only")
+        + "</div>",
         unsafe_allow_html=True,
     )
-st.divider()
+    docs.markdown(
+        '<div class="docs">Reports<br><b>'
+        + escape(", ".join(label(k) for k in selected) or "None selected")
+        + "</b></div>",
+        unsafe_allow_html=True,
+    )
+    run_compare = compare.button(
+        "Compare metrics", disabled=len(selected) < 2, use_container_width=True
+    )
+    if full.button("View full PDF", disabled=not keys, use_container_width=True):
+        if "reader" not in state:
+            activate((selected or keys)[0])
+        state.reader["wide"] = True
+    download.download_button(
+        "Export report",
+        export_text(state.messages),
+        file_name="FinDesk-report.md",
+        mime="text/markdown",
+        disabled=not current,
+        use_container_width=True,
+    )
+    if theme.toggle("Light"):
+        st.markdown(
+            "<style>" + (ROOT / "light.css").read_text() + "</style>",
+            unsafe_allow_html=True,
+        )
+    st.divider()
 
 
 def ask(q):
@@ -335,6 +436,12 @@ def chat():
         )
         return
     st.subheader("Explore your PDFs")
+    if not compact or not current:
+        suggestions()
+    show_answer()
+
+
+def suggestions():
     st.caption("Suggested analysis")
     l, r = st.columns(2)
     prompts = [
@@ -356,6 +463,9 @@ def chat():
         if [l, r][i % 2].button(title, disabled=not selected, use_container_width=True):
             ask(q)
     st.divider()
+
+
+def show_answer():
     if current:
         q, a, hits = current
         st.markdown(
@@ -381,7 +491,11 @@ def chat():
             else "Select a report or upload a searchable PDF."
         )
     question = st.chat_input(
-        "Ask about income, cash flow or risk factors…",
+        (
+            "Ask about your PDFs…"
+            if compact
+            else "Ask about income, cash flow or risk factors…"
+        ),
         disabled=not selected,
         max_chars=400,
     )
@@ -395,10 +509,16 @@ def preview():
         ROOT,
         [(k, label(k)) for k in keys],
         [(k, label(k), page, text) for k, page, text in sources],
+        compact=compact,
     )
 
 
-if "reader" not in state:
+if compact:
+    if state.screen == "PDF":
+        preview()
+    else:
+        chat()
+elif "reader" not in state:
     chat()
 elif state.reader["wide"]:
     preview()

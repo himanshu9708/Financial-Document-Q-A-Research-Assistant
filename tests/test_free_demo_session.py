@@ -91,3 +91,23 @@ def test_report_comparison(monkeypatch):
     assert not app.exception and "reader" not in app.session_state
     app.toggle[0].set_value(True).run()
     assert not app.exception
+
+
+def test_phone_navigation(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "free_demo"))
+    with patch("streamlit.components.v1.declare_component", return_value=lambda **kwargs: True):
+        app = launch()
+        assert not app.chat_input
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((50, 50), "Operating income was 500 million.")
+            upload(app, doc.tobytes())
+        assert app.chat_input
+        app.button(key="nav_PDF").click().run()
+        assert not app.exception and not app.chat_input
+        assert "reader" in app.session_state
+        app.button(key="nav_Chat").click().run()
+        assert app.chat_input
+        app.button(key="nav_Files").click().run()
+        next(b for b in app.button if b.label == "Confirm deletion").click().run()
+        assert not app.exception and not app.session_state["uploads"]
+        assert any(b.label == "Add to session" for b in app.button)

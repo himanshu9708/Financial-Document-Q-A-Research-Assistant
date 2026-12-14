@@ -53,3 +53,38 @@ hr{border-color:var(--edge);margin:.5rem 0 .8rem}
 .sheet{margin-bottom:14px}
 [data-testid=stChatInput]{box-sizing:border-box;padding:0}
 [data-testid=stChatInputSubmitButton]{border-radius:8px;margin-right:4px}
+
+/* First visit: the upload form is always on the page, even with a collapsed sidebar. */
+.block-container:has(.intro){max-width:590px;padding-top:clamp(4rem,10vh,7rem)}
+.intro{margin-bottom:1.1rem}
+.intro .brand{font-size:1.6rem}
+.intro-tag{font-size:.69rem;letter-spacing:.12em;color:var(--muted);margin:.4rem 0 2rem}
+.intro h1{font-size:clamp(1.9rem,6vw,2.55rem);padding:0 0 .6rem;color:var(--ink);letter-spacing:-.045em}
+.intro p,.privacy{color:var(--muted);line-height:1.55;font-size:.95rem}
+.privacy{margin-top:1rem;font-size:.825rem}
+.privacy b{color:var(--ink)}
+.block-container:has(.intro) [data-testid=stForm]{padding:0;border:0}
+.block-container:has(.intro) button{width:100%;min-height:44px}
+.block-container:has(.intro) [data-testid=stFileUploaderDropzone]{flex-direction:column;gap:12px;padding:20px}
+.block-container:has(.intro) [data-testid=stFileUploaderDropzone] small{display:none}
+.mobile-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 .75rem}
+.mobile-head b{font-size:1.3rem;letter-spacing:-.04em}
+.mobile-head span{color:var(--mint)}
+.mobile-head small,.mobile-docs{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
+.mobile-docs{padding:.6rem 0}
+.block-container:has(.mobile-head) [data-testid=stHorizontalBlock]{flex-wrap:nowrap!important;gap:7px!important}
+.block-container:has(.mobile-head) [data-testid=stHorizontalBlock]>div{min-width:0!important;width:auto!important;flex-basis:0!important}
+.block-container:has(.mobile-head) button{min-height:42px;overflow-wrap:anywhere}
+.block-container:has(.mobile-head) button p{font-size:.85rem}
+.block-container:has(.mobile-head) textarea{font-size:16px}
+.block-container:has(.mobile-head) .sheet{height:50dvh}
+.block-container:has(.mobile-head) h3{padding:.5rem 0}
+.block-container:has(.mobile-head) [data-testid=stNumberInput] button{min-height:36px}
+@media(max-width:760px){
+.block-container{padding:3.4rem 1rem 1rem}
+.block-container:has(.intro){padding-top:3.6rem}
+.intro-tag{margin-bottom:1.5rem}
+.stApp [data-testid=stFileUploaderDropzone] small{display:none}
+.stApp [data-testid=stFileUploaderDropzone]{flex-wrap:wrap;gap:8px}
+.stApp [data-testid=stChatInput] textarea{font-size:16px}
+}

@@ -117,7 +117,7 @@ def page_count(root, name):
             return len(pdf)
 
 
-def viewer(root, docs, sources):
+def viewer(root, docs, sources, compact=False):
     state = st.session_state
     info = state.reader
     name = info["name"]
@@ -125,15 +125,18 @@ def viewer(root, docs, sources):
     state.setdefault("zoom", info.get("last_zoom", 100))
     info.update(last_page=state.page, last_zoom=state.zoom)
     with st.container(border=True):
-        title, expand, close = st.columns([5, 1, 1])
-        title.markdown("**Document viewer · Source pages**")
-        if expand.button("⛶", help="Toggle full width"):
-            info["wide"] = not info["wide"]
-            st.rerun()
-        if close.button("✕", help="Close preview"):
-            del state.reader
-            state.hide_pdf = True
-            st.rerun()
+        if compact:
+            st.markdown("**Document viewer**")
+        else:
+            title, expand, close = st.columns([5, 1, 1])
+            title.markdown("**Document viewer · Source pages**")
+            if expand.button("⛶", help="Toggle full width"):
+                info["wide"] = not info["wide"]
+                st.rerun()
+            if close.button("✕", help="Close preview"):
+                del state.reader
+                state.hide_pdf = True
+                st.rerun()
         tabs = st.columns(max(1, len(docs)))
         for tab, (doc, label) in zip(tabs, docs):
             first = next((item for item in sources if item[0] == doc), None)
@@ -147,9 +150,14 @@ def viewer(root, docs, sources):
                 args=(doc, page, first[3].split(" · ") if first else ()),
             )
         total = page_count(root, name)
-        prev, page, nxt, zoom, find = st.columns([1, 2.4, 1, 2.3, 1.6])
+        if compact:
+            prev, page, nxt = st.columns([1, 3, 1])
+            zoom, find = st.columns([1, 1])
+        else:
+            prev, page, nxt, zoom, find = st.columns([1, 2.4, 1, 2.3, 1.6])
         prev.button(
             "‹",
+            use_container_width=True,
             help="Previous page",
             on_click=move,
             args=(-1,),
@@ -158,6 +166,7 @@ def viewer(root, docs, sources):
         page.number_input("Page", 1, total, key="page", label_visibility="collapsed")
         nxt.button(
             "›",
+            use_container_width=True,
             help="Next page",
             on_click=move,
             args=(1,),
@@ -170,7 +179,7 @@ def viewer(root, docs, sources):
             key="zoom",
             label_visibility="collapsed",
         )
-        with find.popover("Find"):
+        with find.popover("Find", use_container_width=True):
             term = st.text_input(
                 "Find on this page", key="find_text", max_chars=90
             ).strip()

@@ -15,6 +15,7 @@ def build():
         archive.write(ROOT / ".streamlit/config.toml", ".streamlit/config.toml")
         archive.write(ROOT / "free_demo/findesk.css", "findesk.css")
         archive.write(ROOT / "free_demo/light.css", "light.css")
+        archive.write(ROOT / "free_demo/viewport/index.html", "viewport/index.html")
         archive.write(ROOT / "LICENSE", "LICENSE")
         archive.write(ROOT / "free_demo/reader.py", "reader.py")
         archive.write(HERE / "pdf_names.py", "pdf_names.py")
