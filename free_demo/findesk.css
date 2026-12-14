@@ -1,0 +1,24 @@
+.block-container {padding: 3.5rem 3vw 2rem; max-width:1700px}
+[data-testid="stSidebar"] {background:#101c2c;border-right:1px solid #29394c}
+[data-testid="stSidebar"] .block-container {padding:2rem 1rem}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap:.7rem}
+h1 {font-size:clamp(1.25rem,2vw,1.65rem);letter-spacing:-.04em;padding:0}
+h2,h3 {letter-spacing:-.03em}
+.brand {font-size:1.65rem;font-weight:740;letter-spacing:-.06em;margin-bottom:12px}
+.brand span,.mint {color:#61eac1}
+.brand span {font-size:1.9rem;vertical-align:middle;margin-right:.45rem}
+button[kind="primary"],[data-testid="stChatInputSubmitButton"] {color:#082820!important;background:#61eac1!important;border:none;font-weight:650}
+button[kind="primary"]:hover {background:#99f6d9!important}
+button[kind="primary"]:disabled {opacity:.45}
+button[kind="secondary"],[data-testid="stPopover"] button {border-color:#36495e;border-radius:10px}
+[data-testid="stSidebar"] button[kind="secondary"] {background:#18283b}
+[data-testid="stChatInput"] {border:1px solid #44556a;border-radius:16px;padding:6px}
+[data-testid="stChatMessage"] {border-radius:14px}
+[data-testid="stChatMessage"] p {line-height:1.7}
+.welcome {text-align:center;padding:9vh 0 3vh}
+.welcome svg {margin-bottom:1rem}
+.welcome strong {display:block;font-size:clamp(1.55rem,3vw,2.35rem);letter-spacing:-.05em}
+.welcome p {color:#b5c6d9;margin:.6rem auto;max-width:420px}
+.sheet {overflow:auto;max-height:64vh;background:#263449;border-radius:6px}
+.sheet img {display:block;max-width:none;margin:auto}
+@media(max-width:760px){.welcome{padding-top:1rem}.block-container{padding-inline:1rem}}
