@@ -1,4 +1,4 @@
-"""Package a read-only demo from an explicit allowlist. Never copy secrets or databases."""
+"""Package a session demo from an explicit allowlist. Never copy secrets or databases."""
 
 import json
 from pathlib import Path
@@ -17,15 +17,7 @@ def build():
         archive.write(ROOT / ".streamlit/config.toml", ".streamlit/config.toml")
         archive.write(ROOT / "app/findesk.css", "findesk.css")
         archive.write(ROOT / "LICENSE", "LICENSE")
-        archive.writestr(
-            "reader.py",
-            (ROOT / "app/reader.py")
-            .read_text()
-            .replace(
-                "from src.ingestion.document_manager import valid_pdf",
-                "from pdf_names import valid_pdf",
-            ),
-        )
+        archive.write(ROOT / "free_demo/reader.py", "reader.py")
         archive.write(HERE / "pdf_names.py", "pdf_names.py")
         archive.writestr(".gitignore", ".env*\n.streamlit/secrets.toml\n__pycache__/\n")
         for report in reports:
