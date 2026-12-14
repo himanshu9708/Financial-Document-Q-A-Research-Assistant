@@ -1,51 +1,81 @@
-# --- Environment & secrets ---
-.env
-*.env
-!.env.example
+# =========================================================
+# Financial Document Q&A & Research Assistant — .gitignore
+# =========================================================
 
-# --- Python ---
+# --- Secrets / environment ---
+# NEVER commit real API keys. .env holds GROQ_API_KEY; commit .env.example instead.
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# --- Python bytecode / caches ---
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
-.eggs/
-.Python
-build/
-dist/
+*.so
 
-# --- Conda / venv ---
+# --- Virtual environments ---
 .venv/
 venv/
 env/
+ENV/
+.conda/
+
+# --- Packaging / build artifacts ---
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+
+# --- Test / tooling caches ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # --- Jupyter ---
 .ipynb_checkpoints/
 
-# --- Vector DB / local data stores ---
-chroma_db/
-*.sqlite3
-*.index
+# =========================================================
+# Project-specific generated / downloaded artifacts
+# (regenerable; large; not source — see README "Setup" & "Dataset")
+# =========================================================
 
-# --- FlashRank downloaded model weights (Phase 4) ---
-flashrank_cache/
+# Vector databases (built by src/ingestion/build_vector_index.py)
+/chroma_db/
+/chroma_db_demo/
+chroma_db*/
 
-# --- Raw / processed data (financial reports are large; do not commit) ---
-data/raw/*
-!data/raw/.gitkeep
-!data/raw/*.md
-data/processed/*
-!data/processed/.gitkeep
-!data/processed/*.md
+# FlashRank model weights (downloaded on first run; ~33 MB)
+/flashrank_cache/
 
-# Keep evaluation dataset metadata but not large downloaded caches
-data/evaluation/*.cache
+# Downloaded raw HTML 10-Ks (regenerable via downloaddocuments.py; ~16 MB)
+/htmlfiles/
+
+# Raw source PDFs — large & downloaded, keep the docs/placeholder only.
+# Download links + naming convention live in data/raw/DATASET_SOURCES.md
+/data/raw/*
+!/data/raw/.gitkeep
+!/data/raw/DATASET_SOURCES.md
+
+# Parsed / chunked output + BM25 index (built by the ingestion pipeline)
+/data/processed/*
+!/data/processed/.gitkeep
+
+# Evaluation artifacts — keep notes + placeholder, ignore generated results
+/data/evaluation/*
+!/data/evaluation/.gitkeep
+!/data/evaluation/FINQA_NOTES.md
 
 # --- OS / editor junk ---
 .DS_Store
+**/.DS_Store
+__MACOSX/
+**/__MACOSX/
 Thumbs.db
-.idea/
-.vscode/
-
-# --- Logs ---
-*.log
-logs/
+*.swp
+*~

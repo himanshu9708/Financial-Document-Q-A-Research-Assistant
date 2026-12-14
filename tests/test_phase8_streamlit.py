@@ -105,7 +105,4 @@ def test_streamlit_app_loads_without_error():
 
     assert not at.exception
     assert any("Financial Document Assistant" in t.value for t in at.title)
-    # AppTest has no support for introspecting file_uploader widgets (they
-    # aren't one of the element types it exposes, disabled or not), so we
-    # can only confirm the surrounding section rendered, via its header.
-    assert any("Upload PDF" in h.value for h in at.sidebar.header)
+    assert any("Upload PDF" in button.label for button in at.sidebar.button)

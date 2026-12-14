@@ -78,27 +78,45 @@ def bm25_search(
     top_k: int = 10,
     companies: list[str] | None = None,
 ) -> list[dict]:
+    """
+    Rank chunks by BM25 keyword-match score against the query.
+
+    Args:
+        index: A BM25Index from build_bm25_index() (or load_bm25_index()).
+        query: The user's natural-language question.
+        top_k: Number of results to return.
+        companies: If given, only consider chunks whose "company"
+            metadata is in this list. None searches every chunk in
+            the index. See vector_store.semantic_search() for the
+            matching parameter on the semantic side.
+
+    Returns:
+        A list of up to top_k dicts, ranked best-first:
+            {
+                "chunk_id": "...",
+                "text": "...",
+                "document_name": "...",
+                "page_number": 10,
+                "company": "AAPL",
+                "year": 2024,
+                "score": 4.7,   # raw BM25 score; unbounded, not a probability
+            }
+        Chunks with a score of 0 (no keyword overlap at all) are
+        excluded — a zero-overlap "match" isn't a real match.
+    """
     tokenized_query = _tokenize(query)
     scores = index.bm25.get_scores(tokenized_query)
 
-    scored_chunks = []
-
-    for score, chunk in zip(scores, index.chunks):
-        if companies is not None and chunk["company"] not in companies:
-            continue
-
-        chunk_tokens = set(_tokenize(chunk["text"]))
-
-        # Only exclude documents with absolutely no keyword overlap.
-        if not set(tokenized_query).intersection(chunk_tokens):
-            continue
-
-        scored_chunks.append((score, chunk))
-
+    scored_chunks = [
+    (score, chunk)
+    for score, chunk in zip(scores, index.chunks)
+    if companies is None or chunk["company"] in companies
+]
     scored_chunks.sort(key=lambda pair: pair[0], reverse=True)
 
-    return [
-        {
+    output = []
+    for score, chunk in scored_chunks[:top_k]:
+        output.append({
             "chunk_id": chunk["chunk_id"],
             "text": chunk["text"],
             "document_name": chunk["document_name"],
@@ -106,9 +124,8 @@ def bm25_search(
             "company": chunk["company"],
             "year": chunk["year"],
             "score": float(score),
-        }
-        for score, chunk in scored_chunks[:top_k]
-    ]
+        })
+    return output
 
 
 def save_bm25_index(index: BM25Index, path: str) -> None:

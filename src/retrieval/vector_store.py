@@ -217,3 +217,31 @@ def list_indexed_companies(collection: Collection) -> list[str]:
     if not all_metadata:
         return []
     return sorted({metadata["company"] for metadata in all_metadata})
+
+
+def delete_document_chunks(
+    collection: Collection,
+    document_name: str,
+) -> int:
+    """
+    Delete all ChromaDB chunks belonging to a specific document.
+
+    Other documents from the same company remain untouched.
+
+    Returns:
+        Number of deleted chunks.
+    """
+
+    result = collection.get(
+        where={"document_name": document_name},
+        include=[],
+    )
+
+    chunk_ids = result["ids"]
+
+    if not chunk_ids:
+        return 0
+
+    collection.delete(ids=chunk_ids)
+
+    return len(chunk_ids)   

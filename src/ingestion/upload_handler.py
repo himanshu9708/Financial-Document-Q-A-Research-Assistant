@@ -21,6 +21,8 @@ instead of us guessing them from an arbitrary filename.
 """
 
 import json
+from hashlib import sha256
+from src.ingestion.document_manager import pdf_digest, valid_pdf
 import re
 from pathlib import Path
 
@@ -131,13 +133,24 @@ def process_uploaded_pdf(
     processed_path_dir.mkdir(parents=True, exist_ok=True)
 
     safe_filename = _sanitize_filename(original_filename) or "uploaded.pdf"
-    pdf_path = _unique_path(raw_path_dir, safe_filename)
-    pdf_path.write_bytes(pdf_bytes)
+    # Reuse an existing raw PDF without overwriting it or removing it on parse failure.
+    digest = sha256(pdf_bytes).digest()
+    matches = [p for p in sorted(raw_path_dir.iterdir(), key=lambda p: p.name != safe_filename)
+                     if valid_pdf(p.name) and not p.is_symlink() and p.is_file()
+                     and p.stat().st_size == len(pdf_bytes) and pdf_digest(p) == digest]
+    existing = matches[0] if matches else None
+    pdf_path = existing or _unique_path(raw_path_dir, safe_filename)
+    for match in matches:
+        if collection.get(where={"document_name": match.name}, include=[])["ids"]:
+            raise ValueError(f"This PDF is already indexed as {match.name}.")
+    if not existing:
+        pdf_path.write_bytes(pdf_bytes)
 
     try:
         pages = parse_pdf(str(pdf_path))
     except (PdfReadError, ValueError):
-        pdf_path.unlink(missing_ok=True)  # don't keep an unusable file around
+        if not existing:
+            pdf_path.unlink(missing_ok=True)
         raise
 
     cleaned_pages = [{**page, "text": clean_text(page["text"])} for page in pages]

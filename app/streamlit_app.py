@@ -1,34 +1,4 @@
-"""
-streamlit_app.py
-
-The Streamlit frontend from section 28 of the project spec:
-
-    Financial Document Assistant
-    ---------------------------------
-    Upload PDF          [ Upload ]        <- placeholder; wired up in Phase 9
-    ---------------------------------
-    Available Documents
-    [x] Apple  [x] Microsoft  ...
-    ---------------------------------
-    Ask a Question
-    [__________________]  [ Ask ]
-    ---------------------------------
-    Answer
-    ...
-    ---------------------------------
-    Sources
-    Apple 2025 — Page 31
-
-This page is a thin layer over Phase 5-7's actual pipeline
-(generation.rag_chain.answer_question, agents.agent.run_agent) --
-no retrieval or prompting logic lives here, only display code. That
-keeps "what context was sent to the LLM" answerable by reading
-src/generation/rag_chain.py, not by reading this file.
-
-Run with:
-    streamlit run app/streamlit_app.py
-"""
-
+"""FinDesk. Run with streamlit run app/streamlit_app.py."""
 import sys
 from pathlib import Path
 
@@ -40,17 +10,19 @@ from pypdf.errors import PdfReadError
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT))
 
+from app.reader import open_pdf, viewer, pdf_path
 from src.agents.agent import run_agent
 from src.embeddings.embedder import load_embedding_model
 from src.generation.llm import load_llm
 from src.generation.rag_chain import answer_question
 from src.ingestion.build_vector_index import DEFAULT_BM25_INDEX_PATH
+from src.ingestion.document_manager import delete_document, document_lock, identical_copies, document_groups
 from src.ingestion.upload_handler import process_uploaded_pdf
 from src.reranking.flashrank_reranker import load_reranker
 from src.retrieval.bm25_retriever import load_bm25_index
 from src.retrieval.vector_store import get_chroma_client, get_or_create_collection, list_indexed_companies
 
-st.set_page_config(page_title="Financial Document Assistant", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Financial Document Assistant", page_icon="◈", layout="wide")
 
 
 # ---------------------------------------------------------------------------
@@ -97,152 +69,238 @@ def get_llm_or_show_error():
 
 
 # ---------------------------------------------------------------------------
-# Sidebar: upload placeholder + document selection + advanced settings
-# ---------------------------------------------------------------------------
-
-st.sidebar.header("Upload PDF")
-with st.sidebar.form("upload_form", clear_on_submit=True):
-    uploaded_file = st.file_uploader("Financial report (PDF)", type="pdf")
-    upload_company = st.text_input("Company / ticker", placeholder="e.g. NVDA")
-    upload_year = st.number_input("Fiscal year", min_value=1990, max_value=2100, value=2024, step=1)
-    upload_submitted = st.form_submit_button("Upload & Index")
-
-if upload_submitted:
-    if uploaded_file is None:
-        st.sidebar.warning("Choose a PDF first.")
-    else:
-        with st.spinner("Parsing, chunking, and embedding the document..."):
-            try:
-                summary = process_uploaded_pdf(
-                    uploaded_file.getvalue(),
-                    uploaded_file.name,
-                    upload_company,
-                    upload_year,
-                    get_collection(),
-                    embedding_model=get_embedding_model(),
-                )
-            except (ValueError, PdfReadError) as error:
-                st.sidebar.error(str(error))
-            else:
-                # The BM25 index was just rebuilt on disk -- clear the
-                # cached copy so the next search reloads it instead of
-                # using the stale pre-upload version.
-                get_bm25_index.clear()
-                st.sidebar.success(
-                    f"Indexed {summary['filename']} — {summary['num_chunks']} chunks "
-                    f"from {summary['num_pages']} pages."
-                )
-                st.rerun()
-
-st.sidebar.header("Available Documents")
+state = st.session_state
+state.setdefault("history", [])
+st.markdown("<style>" + Path(__file__).with_name("findesk.css").read_text() + "</style>",
+            unsafe_allow_html=True)
 collection = get_collection()
-indexed_companies = list_indexed_companies(collection)
-
-if not indexed_companies:
-    st.sidebar.info(
-        "No documents indexed yet. Add PDFs to data/raw/, then run:\n\n"
-        "python -m src.ingestion.build_processed_data\n"
-        "python -m src.ingestion.build_vector_index"
-    )
-    selected_companies = []
-else:
-    selected_companies = [
-        company for company in indexed_companies
-        if st.sidebar.checkbox(company, value=True, key=f"doc_{company}")
-    ]
-
-research_mode = st.sidebar.checkbox(
-    "Research mode (multi-company comparison & calculations)",
-    value=False,
-    help="Uses the LangChain agent (search_documents / compare_documents / "
-         "calculator) instead of a single retrieval pass. Slower, but handles "
-         "questions that compare companies or need arithmetic.",
-)
-
-with st.sidebar.expander("⚙️ Advanced"):
-    final_top_k = st.number_input("Number of source chunks", min_value=1, max_value=15, value=6)
-    verify_evidence = st.checkbox("Verify evidence before answering", value=True)
-    show_debug = st.checkbox("Show retrieved evidence (debug)", value=False)
+groups = document_groups(collection)
+indexed, saved, missing = groups.values()
+metadata = {m["document_name"]: m for m in collection.get(include=["metadatas"])["metadatas"]}
+if "reader" in state and state.reader["name"] not in indexed + saved:
+    del state.reader
+if "notice" in state:
+    st.toast(state.pop("notice"))
 
 
-# ---------------------------------------------------------------------------
-# Main area
-# ---------------------------------------------------------------------------
+@st.dialog("Upload PDF")
+def upload(existing=None):
+    with st.form("upload_form"):
+        if existing:
+            st.write(existing)
+        else:
+            uploaded = st.file_uploader("Financial report", type="pdf")
+        company = st.text_input("Company / ticker", placeholder="e.g. AMZN")
+        year = st.number_input("Fiscal year", 1990, 2100, 2025)
+        submit = st.form_submit_button("Index report" if existing else "Upload & index", type="primary")
+    if submit:
+        if not existing and not uploaded:
+            st.warning("Choose a PDF first.")
+            return
+        if not company.strip():
+            st.warning("Enter a company or ticker.")
+            return
+        try:
+            with document_lock, st.spinner("Reading pages and indexing the report…"):
+                data = pdf_path(PROJECT_ROOT, existing).read_bytes() if existing else uploaded.getvalue()
+                result = process_uploaded_pdf(data, existing or uploaded.name, company, year, collection,
+                                              embedding_model=get_embedding_model())
+                get_bm25_index.clear()
+        except (ValueError, OSError, PdfReadError) as error:
+            st.error(str(error))
+            return
+        state.notice = f"Indexed {result['filename']} · {result['num_pages']} pages"
+        st.rerun()
 
-st.title("💬 Financial Document Assistant")
 
-question = st.text_input(
-    "Ask a question about the selected documents",
-    placeholder="e.g. What was Apple's revenue growth in fiscal 2024?",
-)
-ask_clicked = st.button("Ask", type="primary")
-
-if ask_clicked:
-    bm25_index = get_bm25_index()
-
-    if not question.strip():
-        st.warning("Type a question first.")
-    elif not indexed_companies:
-        st.warning("No documents are indexed yet -- see the sidebar for how to add some.")
-    elif bm25_index is None:
-        st.error(
-            f"No BM25 index found at {DEFAULT_BM25_INDEX_PATH}. "
-            f"Run `python -m src.ingestion.build_vector_index` first."
-        )
-    elif not selected_companies:
-        st.warning("Select at least one document in the sidebar to search.")
+def confirm_delete(report, prefix=""):
+    st.warning("Permanently removes the PDF and its search data for everyone using this workspace.")
+    copies = identical_copies(report)
+    targets = [report]
+    if copies and st.checkbox("Also delete identical copies: " + ", ".join(copies),
+                              key=f"{prefix}copies_{report}_{copies}"):
+        targets.extend(copies)
+    label = ", ".join(targets)
+    if prefix:
+        st.write(label)
+        confirmed = True
     else:
-        llm = get_llm_or_show_error()
-        if llm is not None:
-            embedding_model = get_embedding_model()
-            reranker = get_reranker()
+        confirmed = st.checkbox(f"Delete {label}", key=f"confirm_{label}")
+    st.button("Delete permanently", disabled=not confirmed, key=f"{prefix}delete_{report}",
+              on_click=remove_reports, args=(targets, copies))
 
-            with st.spinner("Searching documents and generating an answer..."):
-                if research_mode:
-                    agent_result = run_agent(
-                        question, collection, bm25_index,
-                        llm=llm, reranker=reranker, embedding_model=embedding_model,
-                    )
-                    st.session_state["last_answer"] = agent_result["answer"]
-                    st.session_state["last_sources"] = None
-                    st.session_state["last_tool_calls"] = agent_result["tool_calls"]
-                    st.session_state["last_debug_chunks"] = None
-                else:
-                    result = answer_question(
-                        question, collection, bm25_index,
-                        llm=llm, reranker=reranker, embedding_model=embedding_model,
-                        final_top_k=final_top_k, verify_evidence=verify_evidence,
-                        companies=selected_companies,
-                    )
-                    st.session_state["last_answer"] = result["answer"]
-                    st.session_state["last_sources"] = result["sources"]
-                    st.session_state["last_tool_calls"] = None
-                    st.session_state["last_debug_chunks"] = result["retrieved_chunks"]
 
-# Persisted display -- Streamlit reruns the whole script on every widget
-# interaction, so the last answer is kept in session_state rather than a
-# local variable, or it would disappear the moment someone toggles a
-# sidebar checkbox after asking a question.
-if "last_answer" in st.session_state:
-    st.subheader("Answer")
-    st.write(st.session_state["last_answer"])
+def remove_reports(targets, copies):
+    try:
+        with document_lock:
+            if len(targets) > 1 and copies != identical_copies(targets[0]):
+                raise ValueError("Copies changed. Review the selection again.")
+            for target in targets:
+                delete_document(target, collection)
+    except Exception as error:
+        state.notice = f"Deletion incomplete. Check the report and retry. {error}"
+    else:
+        state.notice = f"Deleted {', '.join(targets)} and its search data."
+    finally:
+        get_bm25_index.clear()
+        state.history = []
+        if state.get("reader", {}).get("name") in targets:
+            state.pop("reader", None)
 
-    if st.session_state.get("last_sources"):
-        st.subheader("Sources")
-        for i, source in enumerate(st.session_state["last_sources"], start=1):
-            st.markdown(f"{i}. **{source['document_name']}** — Page {source['page_number']}")
 
-    if st.session_state.get("last_tool_calls"):
-        with st.expander("🔧 Tool calls (research mode)"):
-            for call in st.session_state["last_tool_calls"]:
-                st.markdown(f"**{call['tool']}**(`{call['input']}`)")
-                st.text(call["output"])
+@st.dialog("Delete document?")
+def delete_popup(name):
+    if "notice" in state:
+        st.rerun()
+    confirm_delete(name, "popup_")
 
-    if show_debug and st.session_state.get("last_debug_chunks"):
-        with st.expander("🔍 Retrieved evidence (debug)"):
-            for i, chunk in enumerate(st.session_state["last_debug_chunks"], start=1):
-                st.markdown(
-                    f"**{i}. {chunk['document_name']}**, page {chunk['page_number']} "
-                    f"— rerank score {chunk.get('rerank_score', chunk['score']):.3f}"
-                )
-                st.text(chunk["text"])
+
+@st.dialog("Download report")
+def download(name):
+    with pdf_path(PROJECT_ROOT, name).open("rb") as pdf:
+        st.download_button("Download " + name, pdf, file_name=name, mime="application/pdf")
+
+
+with st.sidebar:
+    st.markdown('<div class="brand"><span>◈</span>FinDesk</div>', unsafe_allow_html=True)
+    if st.button("＋  Upload PDF", type="primary", use_container_width=True):
+        upload()
+    st.markdown(f"**Reports**　 {len(indexed + saved)}")
+    for name in indexed + saved:
+        meta = metadata.get(name, {})
+        title = meta.get("company") or Path(name).stem
+        left, right = st.columns([4, 1])
+        left.button(title, key="view_" + name, help=name, use_container_width=True,
+                    on_click=open_pdf, args=(name,))
+        status = "Ready" if name in indexed else "Not indexed"
+        fiscal = f"FY {meta['year']} · " if meta.get("year") else ""
+        left.caption(f"{fiscal}{status}")
+        with right.popover("⋯", help="Report actions"):
+            st.button("View PDF", key="preview_" + name, on_click=open_pdf, args=(name,))
+            if name in saved and st.button("Index report", key="index_" + name):
+                upload(name)
+            if st.button("Download PDF", key="download_" + name):
+                download(name)
+            if st.button("Delete document", key="remove_" + name):
+                delete_popup(name)
+    companies = list_indexed_companies(collection)
+    if companies:
+        st.markdown("**Search companies**")
+    selected = [c for c in companies if st.checkbox(c, value=True, key="doc_" + c)]
+    with st.expander("Manage files"):
+        st.button("Refresh file list")
+        category = st.radio("Show", list(groups), format_func=lambda k: f"{k} ({len(groups[k])})")
+        if groups[category]:
+            report = st.selectbox("Remove document or search data", groups[category],
+                                  index=None, placeholder="Select a document", key=category)
+            if report:
+                confirm_delete(report)
+        else:
+            st.caption("No documents in this group.")
+    with st.expander("Settings"):
+        top_k = st.number_input("Number of source chunks", 1, 15, 6)
+        verify = st.checkbox("Verify evidence before answering", value=True)
+        debug = st.checkbox("Show retrieved evidence")
+        if st.button("Clear conversation"):
+            state.history = []
+            state.pop("reader", None)
+            st.rerun()
+
+heading, mode = st.columns([4, 1])
+heading.title("Financial Document Assistant")
+research = mode.toggle("Research mode", help="Compare companies and calculate across all indexed reports.")
+st.divider()
+
+
+def ask(question):
+    index = get_bm25_index()
+    if index is None:
+        st.warning("Index a report before asking a question.")
+        return
+    llm = get_llm_or_show_error()
+    if llm is None:
+        return
+    with st.spinner("Searching reports and checking evidence…"):
+        kwargs = dict(llm=llm, reranker=get_reranker(), embedding_model=get_embedding_model())
+        if research:
+            result = run_agent(question, collection, index, **kwargs)
+        else:
+            result = answer_question(question, collection, index, **kwargs, final_top_k=top_k,
+                                     verify_evidence=verify, companies=selected)
+    state.history.append((question, result))
+    st.rerun()
+
+
+def history():
+    for i, (question, result) in enumerate(state.history):
+        with st.chat_message("user"):
+            st.write(question)
+        with st.chat_message("assistant"):
+            st.markdown("**FinDesk**")
+            st.markdown(str(result["answer"]).replace("$", r"\$"))
+            chunks = result.get("retrieved_chunks", [])
+            for j, source in enumerate(result.get("sources") or []):
+                name, page = source["document_name"], int(source["page_number"])
+                texts = [c["text"] for c in chunks if c["document_name"] == name and c["page_number"] == page]
+                available = name in indexed + saved
+                label = f"{name} · Page {page}" + ("" if available else " · PDF unavailable")
+                st.button(label, key=f"cite_{i}_{j}", disabled=not available,
+                          on_click=open_pdf, args=(name, page, texts), use_container_width=True)
+            if result.get("tool_calls"):
+                with st.expander("Research steps"):
+                    st.write(result["tool_calls"])
+            if debug and chunks:
+                with st.expander("Retrieved evidence"):
+                    st.write(chunks)
+
+
+def conversation():
+    ready = bool(companies if research else selected)
+    if research:
+        st.caption("Research mode searches all indexed companies.")
+    if not state.history:
+        message = ("Ask about your reports" if ready else "Select a company" if companies
+                   else "Index a saved report" if saved else "Upload your first report")
+        hint = ("Open a source to read the original page beside your answer." if ready
+                else "Choose a company in the sidebar to start searching." if companies
+                else "Preview a report from the sidebar or use its ⋯ menu to index it." if saved
+                else "Add a financial PDF to start asking questions.")
+        st.markdown(f'''<div class="welcome"><svg width="68" height="68" viewBox="0 0 64 64"
+        fill="none" stroke="#61eac1" stroke-width="3" stroke-linejoin="round">
+        <path d="M14 8H42L54 20V56H14Z M42 8V21H54 M22 45V36 M32 45V26 M42 45V32"/>
+        </svg><strong>{message}</strong><p>{hint}</p></div>''', unsafe_allow_html=True)
+        if not companies:
+            if saved:
+                with st.popover("Select report to index"):
+                    for name in saved:
+                        if st.button(name, key="start_" + name):
+                            upload(name)
+            elif st.button("Upload PDF", type="primary"):
+                upload()
+    if state.history:
+        with st.container(height=475, border=False):
+            history()
+
+
+    if ready:
+        first, second = st.columns(2)
+        if first.button("Revenue growth", use_container_width=True):
+            ask("How did revenue change year over year? Cite the figures.")
+        if second.button("Operating margins", use_container_width=True):
+            ask("What operating margins are reported and how did they change?")
+    if question := st.chat_input("Ask about your reports…" if ready else "Select an indexed company first",
+                                 disabled=not ready):
+        if question.strip():
+            ask(question.strip())
+
+
+if "reader" not in state:
+    conversation()
+elif state.reader["wide"]:
+    viewer(PROJECT_ROOT)
+else:
+    chat, preview = st.columns([1, 1.16], gap="medium")
+    with chat:
+        conversation()
+    with preview:
+        viewer(PROJECT_ROOT)
