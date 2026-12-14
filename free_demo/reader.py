@@ -72,7 +72,7 @@ def render_page(path, number, evidence):
         matched = False
         for text in evidence:
             for sentence in re.split(r"(?<=[.!?])\s+", " ".join(text.split())):
-                if len(sentence) < 20:
+                if not sentence.strip():
                     continue
                 hits = page.search_for(sentence[:220])
                 if hits:
@@ -89,6 +89,7 @@ def render_page(path, number, evidence):
 
 
 def open_pdf(name, page=1, evidence=()):
+    st.session_state.pop("find_text", None)
     st.session_state.reader = dict(
         name=name, source=page, evidence=evidence, wide=False
     )
@@ -100,28 +101,53 @@ def move(delta):
     st.session_state.page += delta
 
 
-def viewer(root):
+def document(root, name):
+    doc = st.session_state.uploads.get(name)
+    return doc["data"] if doc else pdf_path(root, name)
+
+
+def page_count(root, name):
+    path = document(root, name)
+    with _pdf_lock:
+        with (
+            pymupdf.open(stream=path, filetype="pdf")
+            if isinstance(path, bytes)
+            else pymupdf.open(path)
+        ) as pdf:
+            return len(pdf)
+
+
+def viewer(root, docs, sources):
     state = st.session_state
     info = state.reader
+    name = info["name"]
+    state.setdefault("page", info.get("last_page", info["source"]))
+    state.setdefault("zoom", info.get("last_zoom", 100))
+    info.update(last_page=state.page, last_zoom=state.zoom)
     with st.container(border=True):
-        title, expand, close = st.columns([4, 1, 1])
-        title.markdown("**Source preview**")
+        title, expand, close = st.columns([5, 1, 1])
+        title.markdown("**Document viewer · Source pages**")
         if expand.button("⛶", help="Toggle full width"):
             info["wide"] = not info["wide"]
             st.rerun()
         if close.button("✕", help="Close preview"):
             del state.reader
+            state.hide_pdf = True
             st.rerun()
-        doc = state.get("uploads", {}).get(info["name"])
-        st.caption(doc["label"] if doc else info["name"])
-        evidence = info["evidence"] if state.page == info["source"] else ()
-        try:
-            path = doc["data"] if doc else pdf_path(root, info["name"])
-            total, data, matched = render_page(path, state.page, evidence)
-        except (OSError, ValueError, RuntimeError) as error:
-            st.warning(str(error))
-            return
-        prev, page, nxt, zoom = st.columns([1, 2, 1, 2])
+        tabs = st.columns(max(1, len(docs)))
+        for tab, (doc, label) in zip(tabs, docs):
+            first = next((item for item in sources if item[0] == doc), None)
+            page = first[2] if first else 1
+            tab.button(
+                label[:22] + (f" · {page}" if first else ""),
+                type="primary" if doc == name else "secondary",
+                key="tab_" + doc,
+                use_container_width=True,
+                on_click=open_pdf,
+                args=(doc, page, first[3].split(" · ") if first else ()),
+            )
+        total = page_count(root, name)
+        prev, page, nxt, zoom, find = st.columns([1, 2.4, 1, 2.3, 1.6])
         prev.button(
             "‹",
             help="Previous page",
@@ -144,19 +170,50 @@ def viewer(root):
             key="zoom",
             label_visibility="collapsed",
         )
-        note = " · Retrieved passage highlighted" if matched else ""
+        with find.popover("Find"):
+            term = st.text_input(
+                "Find on this page", key="find_text", max_chars=90
+            ).strip()
+        evidence = info["evidence"] if state.page == info["source"] else ()
+        path = document(root, name)
+        try:
+            total, data, matched = render_page(
+                path, state.page, [term] if term else evidence
+            )
+        except (OSError, ValueError, RuntimeError) as error:
+            st.warning(str(error))
+            return
+        note = (
+            (" · Match highlighted" if matched else " · No match")
+            if term
+            else (" · Passage highlighted" if matched else "")
+        )
         st.caption(f"Page {state.page} of {total}{note}")
         st.markdown(
-            f'<div class="sheet"><img alt="PDF page {state.page}" style="width:{state.zoom}%" '
-            f'src="data:image/png;base64,{data}"></div>',
+            f'<div class="sheet {"wide" if info["wide"] else ""}"><img alt="Page {state.page}" style="width:{state.zoom}%" src="data:image/png;base64,{data}"></div>',
             unsafe_allow_html=True,
         )
+        if sources:
+            st.markdown(f"**Source passages · {len(sources)}**")
+            columns = st.columns(2)
+            for i, (doc, label, num, text) in enumerate(sources):
+                columns[i % 2].button(
+                    f"{label[:24]} · p. {num}  ↗",
+                    key=f"passage_{i}",
+                    help=text[:450],
+                    on_click=open_pdf,
+                    args=(doc, num, text.split(" · ")),
+                    use_container_width=True,
+                )
+                columns[i % 2].caption(text[:90] + ("…" if len(text) > 90 else ""))
         if evidence:
-            with st.expander("Retrieved text", expanded=not matched):
-                st.text(evidence[0])
-        if doc:
-            return
-        with path.open("rb") as pdf:
+            with st.expander("Full passage"):
+                for text in evidence:
+                    st.text(text)
+        if not isinstance(path, bytes):
             st.download_button(
-                "Download PDF", pdf, file_name=path.name, mime="application/pdf"
+                "Download PDF",
+                path.read_bytes(),
+                file_name=path.name,
+                mime="application/pdf",
             )

@@ -35,7 +35,7 @@ def test_upload_sessions(monkeypatch):
         upload(first, pdf.tobytes())
     assert len(first.session_state["uploads"]) == 1
     assert not second.run().session_state["uploads"]
-    assert first.session_state["mode"] == "My PDFs"
+    assert not first.radio
     with patch("requests.post") as post:
         post.return_value.status_code = 200
         post.return_value.json.return_value = {
@@ -65,4 +65,29 @@ def test_upload_sessions(monkeypatch):
         b for b in first.button if b.label == "Clear all session PDFs and chat"
     ).click().run()
     assert not first.exception and not first.session_state["uploads"]
-    assert first.session_state["mode"] == "Samples"
+    assert not first.radio and not first.chat_input
+
+
+def test_report_comparison(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "free_demo"))
+    app = launch()
+    assert not app.radio and not app.checkbox and not app.chat_input
+    assert "reader" not in app.session_state
+    for amount in [100, 200]:
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((50, 50), f"Revenues were {amount} million.")
+            upload(app, doc.tobytes())
+    key = list(app.session_state["uploads"])[1]
+    app.button(key="tab_" + key).click().run()
+    assert not app.exception and app.session_state["reader"]["name"] == key
+    app.text_input(key="find_text").set_value("Revenues").run()
+    assert any("Match highlighted" in c.value for c in app.caption)
+    app.selectbox(key="zoom").select(150).run()
+    assert app.session_state["zoom"] == 150
+    next(b for b in app.button if b.label == "View full PDF").click().run()
+    assert not app.exception and app.session_state["reader"]["wide"]
+    assert app.session_state["page"] == 1 and app.session_state["zoom"] == 150
+    next(b for b in app.button if b.label == "✕").click().run()
+    assert not app.exception and "reader" not in app.session_state
+    app.toggle[0].set_value(True).run()
+    assert not app.exception

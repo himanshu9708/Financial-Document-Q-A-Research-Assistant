@@ -1,0 +1,5 @@
+:root{--bg:#f6f9fb;--panel:#fff;--card:#eaf1f7;--edge:#c7d6df;--ink:#10253b;--muted:#425970;--mint:#36dab4;--tint:#d4f7ec}
+.stApp [data-testid=stMarkdownContainer],.stApp label,.stApp summary,.stApp [data-testid=stWidgetLabel] p,.stApp [data-testid=stFileUploaderDropzone]{color:var(--ink)}
+.pill,.meta span,.question b,.stApp button[kind=secondary]:hover{color:#076954}
+.stApp [data-testid=stHeader] button,.stApp [data-testid=stSidebar] button{color:var(--ink)}
+.stApp [data-testid=stChatInput] textarea::placeholder{color:var(--muted)}
